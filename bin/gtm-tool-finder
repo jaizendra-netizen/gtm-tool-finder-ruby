@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+$LOAD_PATH.unshift File.expand_path("../lib", __dir__)
+require "optparse"
+require "gtm_tool_finder"
+
+opts = { limit: 10 }
+parser = OptionParser.new do |o|
+  o.banner = "Usage: gtm-tool-finder [options] [words...]"
+  o.on("--kind KIND", GtmToolFinder::KINDS, "tool, category, comparison or glossary") { |v| opts[:kind] = v }
+  o.on("--category SLUG", "category slug, for example crm") { |v| opts[:category] = v }
+  o.on("--limit N", Integer, "results to show (1-100, default 10)") { |v| opts[:limit] = v }
+  o.on("--json", "print raw JSON") { opts[:json] = true }
+  o.on("--categories", "list the categories with tool counts") { opts[:categories] = true }
+  o.on("--get ID", "show one entry by id") { |v| opts[:get] = v }
+end
+parser.parse!
+client = GtmToolFinder::Client.new
+
+begin
+  if opts[:categories]
+    client.categories.each { |c| puts format("%-18s %3d  %s", c["slug"], c["tool_count"], c["url"]) }
+  elsif opts[:get]
+    e = client.get_entry(opts[:get])
+    puts opts[:json] ? JSON.pretty_generate(e.to_h) : "#{e.name} [#{e.kind}]\n#{e.url}\n#{e.description}"
+  else
+    entries, total = client.search(q: ARGV.join(" ").strip, kind: opts[:kind], category: opts[:category], limit: opts[:limit])
+    if opts[:json]
+      puts JSON.pretty_generate(total: total, data: entries.map(&:to_h))
+    else
+      entries.each { |e| puts "#{e.name} [#{e.kind}]\n  #{e.url}" }
+      puts "#{entries.size} of #{total} matches"
+    end
+  end
+rescue GtmToolFinder::Error => e
+  warn "error: #{e.message}"
+  exit 1
+end
